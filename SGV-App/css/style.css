@@ -71,7 +71,6 @@ a { color: inherit; text-decoration: none; }
   width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center;
   background: var(--surface); border: 1px solid var(--line); transition: transform .15s var(--ease), background .2s;
 }
-.icon-btn:hover { background: var(--surface-2); }
 .icon-btn:active { transform: scale(.92); }
 .icon-btn .ico { width: 22px; height: 22px; }
 
@@ -88,7 +87,6 @@ a { color: inherit; text-decoration: none; }
 :root[data-theme="light"] .btn--accent { color: #fff; }
 .btn--accent:hover:not(:disabled) { filter: brightness(1.08); }
 .btn--ghost { background: var(--surface-2); border: 1px solid var(--line); }
-.btn--ghost:hover { filter: brightness(1.12); }
 .btn--square { width: 46px; padding: 0; }
 .btn--xl { width: 100%; min-height: 58px; font-size: 1.15rem; border-radius: 18px; }
 .btn--wa { font-size: 1.05rem; }
@@ -332,14 +330,13 @@ body::before {
   -webkit-mask-image: linear-gradient(#000, transparent 62%); mask-image: linear-gradient(#000, transparent 62%);
 }
 
-.card, .team, .side, dialog, .icon-btn, .btn--ghost, .big-btn--b, .ctrl:hover {
+.card, .team, .side, dialog, .icon-btn, .btn--ghost, .big-btn--b {
   background: linear-gradient(135deg, var(--g1), var(--g2));
   -webkit-backdrop-filter: blur(26px) saturate(170%);
   backdrop-filter: blur(26px) saturate(170%);
   border: 1px solid var(--gb);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), inset 0 -1px 0 rgba(255, 255, 255, .08), 0 20px 44px -20px rgba(0, 20, 35, .6);
 }
-.icon-btn:hover, .btn--ghost:hover { filter: brightness(1.15); }
 
 .team {
   background: linear-gradient(135deg, color-mix(in srgb, var(--c) 34%, transparent), rgba(255, 255, 255, .06));
@@ -401,3 +398,35 @@ dialog::backdrop { background: rgba(2, 16, 26, .5); }
 
 /* Evita tremor no hover: a borda existe sempre (transparente), então o layout não muda */
 .ctrl, .mini-btn { border: 1px solid transparent; }
+
+/* Hover nos botões de vidro: muda só a cor. Aplicar filter, mover o botão ou ligar o desfoque
+   sobre um backdrop-filter faz o navegador redesenhar errado partes da tela. */
+.topbar .icon-btn { -webkit-backdrop-filter: none; backdrop-filter: none; } /* a barra já é desfocada */
+.big-btn--b:hover { transform: none; filter: none; }
+.icon-btn:hover, .btn--ghost:hover, .big-btn--b:hover { background-color: rgba(120, 160, 185, .38); }
+:root[data-theme="light"] .icon-btn:hover, :root[data-theme="light"] .btn--ghost:hover,
+:root[data-theme="light"] .big-btn--b:hover { background-color: rgba(255, 255, 255, .65); }
+.ctrl:hover { border-color: var(--gb); }
+.ctrl--finish:hover { border-color: color-mix(in srgb, var(--gold) 60%, transparent); }
+
+/* Vidro dentro de vidro falha ao redesenhar: o que já está num painel desfocado não desfoca de novo */
+.card .team, .card .btn--ghost { -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* Com mouse, a barra do topo é quase opaca em vez de desfocada: o hover no "voltar" não recalcula os cards */
+@media (hover: hover) {
+  .topbar:not(.topbar--slim) {
+    background: color-mix(in srgb, var(--bg) 92%, transparent);
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+}
+
+/* iPhone instalado como app: o iOS abre medindo a tela sem a barra de status (100% e 100dvh ficam curtos)
+   e sobra uma faixa embaixo até o usuário rolar. 100vh já é a altura real da tela.
+   O @supports limita a regra ao iOS. */
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) and (orientation: portrait) {
+    html, body { height: 100vh; }
+    #app, .view { min-height: 100vh; }
+    #view-placar { height: 100vh; }
+    body::before { bottom: auto; height: 100vh; }
+  }
+}
