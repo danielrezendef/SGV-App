@@ -99,9 +99,10 @@ a { color: inherit; text-decoration: none; }
 .home-center {
   flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
   text-align: center; padding: 16px 20px 48px; gap: 10px;
-  --logo: min(180px, 44vw, 20dvh);
 }
-.team-logo { width: var(--logo); height: var(--logo); flex: none; filter: drop-shadow(0 12px 22px rgba(0, 10, 20, .45)); }
+/* Assinatura do time, no rodapé: "By" + logo */
+.team-by { display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--muted); font-weight: 700; font-size: 1.05rem; }
+.team-logo { width: clamp(48px, 12dvh, 96px); height: auto; filter: drop-shadow(0 8px 14px rgba(0, 10, 20, .45)); }
 
 /* A tela inicial cabe inteira, sem rolagem: tamanhos e espaços acompanham a altura */
 #view-home { animation-name: fadeIn; } /* só opacidade: o deslocamento padrão criaria rolagem por um instante */
@@ -126,25 +127,25 @@ a { color: inherit; text-decoration: none; }
 @keyframes brandRise { from { transform: translateY(var(--shift, 110px)) scale(1.3); } to { transform: none; } }
 html.no-scroll, html.no-scroll body { overflow: hidden; }
 @keyframes fadeUp { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
-/* desconta a altura da logo para o nome continuar surgindo no centro da tela */
-.intro .brand { --shift: calc(110px - (var(--logo) + 10px) / 2); }
-.intro .team-logo { animation: fadeUp .6s var(--ease) 2.3s backwards; }
+.intro .brand { --shift: 110px; }
+.intro .team-by { animation: fadeUp .6s var(--ease) 2.7s backwards; }
 
-/* Telas baixas e largas (celular deitado): logo e nome à esquerda, botões à direita */
+/* Telas baixas e largas (celular deitado): nome, frase e logo à esquerda, botões à direita */
 @media (max-height: 560px) and (min-aspect-ratio: 1/1) {
-  /* o botão de tema flutua no canto para não gastar uma linha inteira */
-  #view-home { position: relative; }
-  #view-home .home-top { position: absolute; top: 0; right: 0; z-index: 1; }
-  #view-home .home-center {
-    --logo: min(180px, 30dvh);
-    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: center;
-    justify-items: center; column-gap: 24px; row-gap: 6px; padding-block: 4px;
+  #view-home {
+    position: relative; display: grid; padding: 0 20px; column-gap: 24px; justify-items: center;
+    grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 1fr auto auto auto 1fr auto;
   }
-  #view-home .home-center > :not(.home-actions) { grid-column: 1; }
-  #view-home .brand { font-size: clamp(2rem, min(8vw, 15dvh), 5rem); }
-  #view-home .home-actions { grid-column: 2; grid-row: 1 / span 3; align-self: center; margin-top: 0; }
+  /* o botão de tema flutua no canto para não gastar uma linha inteira */
+  #view-home .home-top { position: absolute; top: 0; right: 0; z-index: 1; }
+  #view-home .home-center { display: contents; } /* nome, frase e botões entram direto na grade */
+  #view-home .brand { grid-area: 2 / 1; font-size: clamp(2rem, min(8vw, 15dvh), 5rem); }
+  #view-home .tagline { grid-area: 3 / 1; text-align: center; }
+  #view-home .team-by { grid-area: 4 / 1; margin-top: min(14px, 3dvh); }
+  #view-home .team-logo { width: clamp(56px, 22dvh, 120px); }
+  #view-home .home-actions { grid-area: 2 / 2 / span 3; align-self: center; margin-top: 0; }
   #view-home .big-btn { min-height: clamp(48px, 17dvh, 76px); }
-  #view-home .credits { padding-block: 4px max(8px, env(safe-area-inset-bottom)); }
+  #view-home .credits { grid-area: 6 / 1 / auto / -1; text-align: center; padding-block: 4px max(8px, env(safe-area-inset-bottom)); }
   .intro .brand { --shift: 24px; }
 }
 .tagline { color: var(--muted); font-size: clamp(1rem, 3.6vw, 1.25rem); }
