@@ -232,6 +232,8 @@ html.no-scroll, html.no-scroll body { overflow: hidden; }
 .team li { padding: 8px 12px; border-radius: 12px; background: color-mix(in srgb, var(--c) 12%, var(--surface-2)); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .team--bench { --c: var(--muted); cursor: default; }
 .team--bench:hover { transform: none; }
+.team--edit { cursor: pointer; }
+.team--edit:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
 .teams-grid.shuffling .team { animation: wobble .18s linear infinite; }
 .teams-grid.shuffling .team:nth-child(even) { animation-direction: reverse; }
 @keyframes wobble { 0% { transform: rotate(-1.2deg) scale(1.01); } 50% { transform: rotate(1.2deg) scale(.99); } 100% { transform: rotate(-1.2deg) scale(1.01); } }

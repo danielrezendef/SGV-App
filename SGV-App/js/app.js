@@ -112,9 +112,22 @@
   var VIEWS = ['home', 'sorteio', 'placar', 'campeonato'];
   var TITLES = { sorteio: 'Sorteio', placar: 'Placar', campeonato: 'Campeonato' };
 
+  var current = null;
+  /* Tela que abriu o campeonato (o placar é "filho" dele, então não conta). */
+  var campFrom = 'sorteio';
+
   function route() {
     var name = (location.hash.replace(/^#\/?/, '') || 'home');
     if (VIEWS.indexOf(name) < 0) name = 'home';
+    if (name === 'campeonato' && current && current !== 'campeonato' && current !== 'placar') {
+      campFrom = current;
+    }
+    current = name;
+    var campBack = document.querySelector('#view-campeonato .topbar .icon-btn[href]');
+    if (campBack) {
+      campBack.setAttribute('href', '#/' + campFrom);
+      campBack.setAttribute('aria-label', campFrom === 'home' ? 'Voltar ao início' : 'Voltar');
+    }
     /* Campeonato só é liberado depois do sorteio de equipes */
     if (name === 'campeonato' && SGV.campeonato && !SGV.campeonato.unlocked()) {
       toast('Sorteie as equipes para liberar o Campeonato');

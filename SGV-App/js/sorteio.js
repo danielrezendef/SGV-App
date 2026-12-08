@@ -184,8 +184,18 @@
     el.grid.textContent = '';
     el.grid.classList.toggle('shuffling', mode === 'shuffle');
     el.grid.classList.toggle('reveal', mode === 'reveal');
+    var editable = mode !== 'shuffle' && res === result;
     res.teams.forEach(function (t, i) {
-      el.grid.appendChild(h('div', { class: 'team', style: '--c:' + t.color + ';--i:' + i },
+      var attrs = { class: 'team' + (editable ? ' team--edit' : ''), style: '--c:' + t.color + ';--i:' + i };
+      if (editable) {
+        attrs.role = 'button';
+        attrs.tabindex = '0';
+        attrs['aria-label'] = 'Renomear ' + t.name;
+        attrs.title = 'Toque para renomear';
+        attrs.onclick = function () { renameTeam(i); };
+        attrs.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); renameTeam(i); } };
+      }
+      el.grid.appendChild(h('div', attrs,
         h('div', { class: 'team-title' }, h('strong', { text: t.name })),
         h.apply(null, ['ul', {}].concat(t.players.map(function (n) { return h('li', { text: n }); })))));
     });
@@ -194,6 +204,20 @@
         h('div', { class: 'team-title' }, h('strong', { text: 'Reservas' })),
         h.apply(null, ['ul', {}].concat(res.bench.map(function (n) { return h('li', { text: n }); })))));
     }
+  }
+
+  function renameTeam(i) {
+    if (drawing || !result || !result.teams[i]) return;
+    var t = result.teams[i];
+    ui.prompt('Renomear equipe', [{ label: 'Nome da equipe', value: t.name }]).then(function (v) {
+      if (!v || !v[0]) return;
+      var name = String(v[0]).trim().slice(0, 24);
+      if (!name || name === t.name) return;
+      t.name = name;
+      storage.set('teams', result);
+      renderResult(result, null);
+      ui.toast('Equipe renomeada');
+    });
   }
 
   /* Botão do campeonato: mostra quantas equipes estão prontas; fica inativo enquanto sorteia. */
@@ -235,6 +259,29 @@
     var timer = setInterval(function () { renderResult(buildTeams(names, false), 'shuffle'); }, 90);
     renderResult(buildTeams(names, false), 'shuffle');
     setTimeout(function () { clearInterval(timer); finish(); }, 1500);
+  }
+
+  /* Times prontos: usa os presentes na ordem da lista, em blocos do tamanho escolhido. */
+  function insertReady() {
+    if (drawing) return;
+    var names = presentNames();
+    if (names.length < size * 2) {
+      ui.toast('Marque pelo menos ' + size * 2 + ' jogadores para formar 2 equipes de ' + size);
+      return;
+    }
+    var res = splitTeams(names);
+    var msg = 'Os jogadores presentes serão agrupados na ordem da lista, de ' + size + ' em ' + size +
+      ', formando ' + res.teams.length + ' equipes' + (res.bench.length ? ' e ' + res.bench.length + ' reserva(s)' : '') + '.';
+    ui.confirm('Inserir times prontos?', msg, 'Inserir').then(function (ok) {
+      if (!ok) return;
+      result = res;
+      recordPairs(result);
+      storage.set('teams', result);
+      el.result.hidden = false;
+      renderResult(result, 'reveal');
+      updateCamp(false);
+      el.result.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
   }
 
   /* ---- WhatsApp ---- */
@@ -348,6 +395,7 @@
       pairs = {}; storage.set('pairs', pairs); ui.toast('Histórico de duplas zerado');
     });
     el.draw.addEventListener('click', draw);
+    document.getElementById('btn-ready').addEventListener('click', insertReady);
     document.getElementById('btn-copy').addEventListener('click', function () {
       if (!result) return;
       copyText(whatsappText()).then(
