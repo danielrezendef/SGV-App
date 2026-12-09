@@ -73,6 +73,11 @@
   }
 
   function save() { storage.set('camp', cur); }
+
+  /* Campeonatos salvos antes da disputa do 3º lugar ganham a partida ao abrir. */
+  function migrate() {
+    if (cur && cur.knock && cur.knock.third == null) { addThird(); save(); }
+  }
   function byId(id) { for (var i = 0; i < cur.matches.length; i++) if (cur.matches[i].id === id) return cur.matches[i]; return null; }
   function isTeam(v) { return typeof v === 'number' && v >= 0; }
 
@@ -176,16 +181,36 @@
     return m.sa > m.sb ? m.a : m.b;
   }
 
+  function loserOf(m) { return m.sa > m.sb ? m.b : m.a; }
+
+  /* Disputa do 3º lugar: recebe os perdedores das semifinais. */
+  function thirdMatch() { return cur.knock && cur.knock.third ? byId('kt') : null; }
+  function isSemi(m) { return m.stage === 'k' && !m.third && m.round === cur.knock.rounds - 1; }
+
   function advance(m) {
-    if (m.stage !== 'k') return;
+    if (m.stage !== 'k' || m.third) return;
     var nx = byId('k' + (m.round + 1) + '_' + (m.idx >> 1));
     if (nx) nx[m.idx % 2 === 0 ? 'a' : 'b'] = winnerOf(m);
+    var t = isSemi(m) && !m.bye ? thirdMatch() : null;
+    if (t) t[m.idx % 2 === 0 ? 'a' : 'b'] = loserOf(m);
   }
 
   function nextDone(m) {
-    if (m.stage !== 'k') return false;
+    if (m.stage !== 'k' || m.third) return false;
     var nx = byId('k' + (m.round + 1) + '_' + (m.idx >> 1));
-    return !!(nx && nx.done);
+    var t = isSemi(m) ? thirdMatch() : null;
+    return !!(nx && nx.done) || !!(t && t.done);
+  }
+
+  /* Cria a disputa do 3º lugar quando há semifinais de verdade (sem folga).
+     Também serve para campeonatos salvos antes de existir o 3º lugar. */
+  function addThird() {
+    var R = cur.knock.rounds;
+    var semis = cur.matches.filter(function (m) { return m.stage === 'k' && !m.third && m.round === R - 1; });
+    cur.knock.third = R >= 2 && semis.length === 2 && semis.every(function (m) { return !m.bye; });
+    if (!cur.knock.third || byId('kt')) return;
+    cur.matches.push({ id: 'kt', stage: 'k', third: true, round: R, idx: 0, a: null, b: null, sa: null, sb: null, done: false });
+    semis.forEach(function (m) { if (m.done) advance(m); });
   }
 
   /* Os 2 primeiros de cada chave avançam. Quem sobra de vaga vira "folga" (BYE). */
@@ -234,6 +259,7 @@
       m.a = p[0]; m.b = p[1];
       if (m.a === -1 || m.b === -1) { m.done = true; m.bye = true; advance(m); }
     });
+    addThird();
   }
 
   /* Mata-mata direto: sorteia as equipes nas vagas do chaveamento (sem fase de grupos). */
@@ -264,12 +290,35 @@
     return null;
   }
 
+  /* Pódio [1º, 2º, 3º] quando tudo que define as posições já foi jogado; senão null.
+     Mata-mata: 2º = perdedor da final, 3º = vencedor da disputa do 3º lugar
+     (com 3 equipes, sem essa disputa, é o perdedor da semifinal jogada).
+     Chave única: os 3 primeiros da tabela. */
+  function podium() {
+    if (!cur) return null;
+    if (cur.knock) {
+      var R = cur.knock.rounds, f = byId('k' + R + '_0');
+      if (!f || !f.done || f.bye) return null;
+      var out = [winnerOf(f), loserOf(f)], t = thirdMatch();
+      if (t) {
+        if (!t.done) return null;
+        out.push(winnerOf(t));
+      } else if (R >= 2) {
+        cur.matches.forEach(function (m) { if (isSemi(m) && m.done && !m.bye) out.push(loserOf(m)); });
+      }
+      return out.slice(0, 3);
+    }
+    if (cur.groups.length === 1 && groupDone(0)) return standings(0).slice(0, 3).map(function (r) { return r.t; });
+    return null;
+  }
+
   function roundName(r, R) {
     var d = R - r;
     return d === 0 ? 'Final' : d === 1 ? 'Semifinal' : d === 2 ? 'Quartas de final' : d === 3 ? 'Oitavas de final' : 'Rodada ' + r;
   }
 
   function labelOf(m) {
+    if (m.third) return 'Disputa do 3º lugar';
     return m.stage === 'g' ? 'Chave ' + LETTERS[m.group] + ' · Rodada ' + m.round : roundName(m.round, cur.knock.rounds);
   }
 
@@ -292,6 +341,7 @@
   function finishMatch(id, sa, sb) {
     cur = loadCamp();
     if (!cur) return false;
+    migrate();
     var m = byId(id);
     if (!m || !canEdit(m) || sa === sb) return false;
     m.sa = sa; m.sb = sb; m.done = true;
@@ -460,7 +510,7 @@
     var played = m.done && !m.bye;
     var wa = played && m.sa > m.sb, wb = played && m.sb > m.sa;
     var sa = played ? m.sa : live ? live.sa : null, sb = played ? m.sb : live ? live.sb : null;
-    var cls = 'kc' + (r === R ? ' final' : '') + (m.bye ? ' bye' : m.done ? ' done' : ok ? (live ? ' live' : ' ready') : ' tbd') +
+    var cls = 'kc' + (m.third ? ' third' : r === R ? ' final' : '') + (m.bye ? ' bye' : m.done ? ' done' : ok ? (live ? ' live' : ' ready') : ' tbd') +
       (canEdit(m) ? '' : ' locked') + (flash && flash.id === m.id ? ' just' : '');
     var foot = m.bye ? pill('Avança direto')
       : m.done ? null
@@ -468,7 +518,7 @@
       : ok ? pill('Jogar') : pill('Aguardando');
     return h('button', {
       class: cls, type: 'button', 'data-id': m.id, style: '--r:' + (r - 1) + ';--i:' + m.idx,
-      'aria-label': roundName(r, R) + (ok ? ': ' + cur.teams[m.a].name + ' contra ' + cur.teams[m.b].name : ''),
+      'aria-label': (m.third ? labelOf(m) : roundName(r, R)) + (ok ? ': ' + cur.teams[m.a].name + ' contra ' + cur.teams[m.b].name : ''),
       onclick: function () { openMatch(m); }
     },
       h('span', { class: 'kc-in' }, slotRow(m.a, wa, wb, sa), slotRow(m.b, wb, wa, sb), foot ? h('span', { class: 'kc-foot' }, foot) : null));
@@ -477,7 +527,7 @@
   function knockView() {
     var R = cur.knock.rounds, board = h('div', { class: 'k-board' }), r;
     for (r = 1; r <= R; r++) {
-      var ms = cur.matches.filter(function (m) { return m.stage === 'k' && m.round === this; }, r).sort(function (x, y) { return x.idx - y.idx; });
+      var ms = cur.matches.filter(function (m) { return m.stage === 'k' && !m.third && m.round === this; }, r).sort(function (x, y) { return x.idx - y.idx; });
       var slots = h('div', { class: 'k-slots' });
       for (var i = 0; i < ms.length; i++) {
         slots.appendChild(h('div', { class: 'k-slot' + (r < R ? (ms[i].idx % 2 === 0 ? ' pt' : ' pb') : '') }, kCard(ms[i], r, R)));
@@ -491,7 +541,24 @@
         h('div', { class: 'kc kc-end' + (c != null ? ' got' : ''), style: c != null ? '--c:' + cur.teams[c].color : null },
           h('span', { class: 'kc-in kc-trophy' }, ico('cup', 'cup'), h('b', { text: c != null ? cur.teams[c].name : 'A definir' })))))));
     return h('div', { class: 'k-wrap' },
-      h('p', { class: 'hint', text: 'Toque em um confronto para jogar. Deslize para o lado para ver todas as fases.' }), board);
+      h('p', { class: 'hint', text: 'Toque em um confronto para jogar. Deslize para o lado para ver todas as fases.' }), board,
+      thirdBoard());
+  }
+
+  /* Disputa do 3º lugar: confronto entre os perdedores das semifinais + equipe que fica em 3º. */
+  function thirdBoard() {
+    var t = thirdMatch();
+    if (!t) return null;
+    var R = cur.knock.rounds, w = t.done ? winnerOf(t) : null;
+    return h('div', { class: 'k-board k-third' },
+      h('div', { class: 'k-col' },
+        h('div', { class: 'k-head', text: 'Disputa do 3º lugar' }),
+        h('div', { class: 'k-slots' }, h('div', { class: 'k-slot' }, kCard(t, R, R)))),
+      h('div', { class: 'k-col k-end' },
+        h('div', { class: 'k-head', text: '3º lugar' }),
+        h('div', { class: 'k-slots' }, h('div', { class: 'k-slot' },
+          h('div', { class: 'kc kc-end kc-bronze' + (w != null ? ' got' : ''), style: w != null ? '--c:' + cur.teams[w].color : null },
+            h('span', { class: 'kc-in kc-trophy' }, ico('cup', 'cup'), h('b', { text: w != null ? cur.teams[w].name : 'A definir' })))))));
   }
 
   function champEl(c) {
@@ -502,13 +569,46 @@
       h('span', { class: 'eyebrow', text: 'Campeão' }),
       h('h2', { text: T.name }),
       h.apply(null, ['ul', { class: 'champ-players' }].concat(T.players.map(function (n) { return h('li', { text: n }); }))),
+      thirdEl(),
       h('span', { class: 'champ-tip', text: 'Toque para comemorar' }));
+  }
+
+  /* Pódio final: 2º à esquerda, 1º no centro (mais alto), 3º à direita — cada um com seu troféu. */
+  function podiumEl(list) {
+    var METAL = ['gold', 'silver', 'bronze'], NAMES = ['Campeão', 'Vice', '3º lugar'];
+    var steps = h('div', { class: 'pod-steps n' + list.length });
+    list.forEach(function (t, i) {
+      var T = cur.teams[t];
+      steps.appendChild(h('div', { class: 'pod-place p' + (i + 1) + ' ' + METAL[i], style: '--c:' + T.color + ';--i:' + i },
+        h('div', { class: 'pod-cup' }, ico('cup')),
+        h('span', { class: 'pod-tag', text: NAMES[i] }),
+        h('b', { class: 'pod-name', text: T.name }),
+        T.players.length ? h('span', { class: 'pod-players', text: T.players.join(' · ') }) : null,
+        h('div', { class: 'pod-step' }, h('span', { text: (i + 1) + 'º' }))));
+    });
+    var label = list.map(function (t, i) { return (i + 1) + 'º ' + cur.teams[t].name; }).join(', ');
+    return h('section', { class: 'champ podium', role: 'button', tabindex: '0', 'aria-label': 'Vencedores: ' + label + '. Toque para comemorar',
+      onclick: confetti, onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); confetti(); } } },
+      h('span', { class: 'eyebrow', text: 'Vencedores' }),
+      steps,
+      h('span', { class: 'champ-tip', text: 'Toque para comemorar' }));
+  }
+
+  /* 3º colocado no card do campeão (ou "A definir" enquanto a disputa não acaba). */
+  function thirdEl() {
+    var t = thirdMatch();
+    if (!t) return null;
+    var w = t.done ? winnerOf(t) : null, B = w != null ? cur.teams[w] : null;
+    return h('div', { class: 'champ-third' + (B ? '' : ' tbd'), style: B ? '--c:' + B.color : null, title: B ? B.players.join(', ') : null },
+      ico('cup', 'cup'),
+      h('em', { text: '3º lugar' }),
+      B ? dot() : null,
+      h('b', { text: B ? B.name : 'A definir' }));
   }
 
   function heroEl() {
     var ms = cur.matches.filter(function (m) { return !m.bye && (cur.knock ? m.stage === 'k' : m.stage === 'g'); });
     var done = ms.filter(function (m) { return m.done; }).length;
-    var pct = ms.length ? Math.round(done / ms.length * 100) : 0;
     var g = cur.groups.length;
     var phase = cur.direct ? 'Mata-mata' : cur.knock ? 'Fase final' : g > 1 ? 'Fase de grupos' : 'Todos contra todos';
     return h('section', { class: 'camp-hero' },
@@ -516,10 +616,8 @@
       h('div', { class: 'hero-txt' },
         h('span', { class: 'eyebrow', text: 'Campeonato VoleiApp' }),
         h('h3', { text: phase }),
-        h('p', { text: cur.teams.length + ' equipes · ' + (cur.direct ? 'eliminatória direta' : g + (g === 1 ? ' chave' : ' chaves')) })),
-      h('div', { class: 'prog' },
-        h('div', { class: 'prog-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct), 'aria-label': 'Jogos concluídos' }, h('i', { style: '--p:' + pct + '%' })),
-        h('span', { text: done + '/' + ms.length + ' jogos' })));
+        h('p', { text: cur.teams.length + ' equipes · ' + (cur.direct ? 'eliminatória direta' : g + (g === 1 ? ' chave' : ' chaves')) +
+          ' · ' + done + '/' + ms.length + ' jogos' })));
   }
 
   /* ---------- telas ---------- */
@@ -559,8 +657,9 @@
   function renderMain() {
     var wrap = h('div', { class: 'camp-main' });
     wrap.appendChild(heroEl());
-    var champ = champion();
-    if (champ != null) wrap.appendChild(champEl(champ));
+    var champ = champion(), pod = podium();
+    if (pod) wrap.appendChild(podiumEl(pod));
+    else if (champ != null) wrap.appendChild(champEl(champ));
     var pane = h('div', { class: 'camp-pane' });
     if (cur.direct) tab = 'knock';
     else if (cur.groups.length > 1) wrap.appendChild(tabsEl(pane));
@@ -577,9 +676,13 @@
     var c = champion(), crowned = false;
     if (c != null && !cur.crowned) { cur.crowned = true; crowned = true; save(); setTimeout(confetti, 450); }
     else if (c == null && cur.crowned) { cur.crowned = false; save(); }
+    /* pódio completo (ex.: 3º lugar jogado depois da final) também comemora */
+    var pod = podium() != null, podNew = false;
+    if (pod && !cur.podium) { cur.podium = true; podNew = true; save(); if (!crowned) setTimeout(confetti, 450); }
+    else if (!pod && cur.podium) { cur.podium = false; save(); }
     setTimeout(function () {
       var behavior = reduced() ? 'auto' : 'smooth';
-      if (crowned) window.scrollTo({ top: 0, behavior: behavior });
+      if (crowned || podNew) window.scrollTo({ top: 0, behavior: behavior });
       else if (f) {
         var node = el.body.querySelector('[data-id="' + f.id + '"]');
         if (node) node.scrollIntoView({ block: 'center', behavior: behavior });
@@ -814,6 +917,7 @@
   function enter() {
     teams = loadTeams();
     cur = loadCamp();
+    migrate();
     var same = !!(cur && cur.sig === sigOf(teams));
     mode = cur && (same || keepOld) ? 'main' : 'setup';
     if (mode === 'main') {
